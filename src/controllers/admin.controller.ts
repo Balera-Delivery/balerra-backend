@@ -320,6 +320,18 @@ export class AdminController {
     }
   }
 
+  static async updateDeliveryStatus(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const adminId = req.user!.userId;
+      const deliveryId = String(req.params.id);
+      const { status, notes } = req.body;
+      const result = await DeliveryService.adminUpdateDeliveryStatus(deliveryId, status, adminId, notes);
+      sendSuccess({ res, message: `Delivery status updated to ${result.status} successfully by admin.`, data: result });
+    } catch (error: any) {
+      sendError({ res, statusCode: HttpStatus.BAD_REQUEST, message: error.message });
+    }
+  }
+
   /**
    * Reports & Analytics
    */

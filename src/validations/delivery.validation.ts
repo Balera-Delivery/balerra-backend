@@ -47,6 +47,11 @@ export const updateDeliveryStatusSchema = z.object({
   notes: z.string().optional(),
 });
 
+export const adminUpdateDeliveryStatusSchema = z.object({
+  status: z.string().min(1, 'Status is required'),
+  notes: z.string().optional(),
+});
+
 export const verifyOtpSchema = z.object({
   otpCode: z.string().length(6, 'OTP must be exactly 6 digits'),
 });

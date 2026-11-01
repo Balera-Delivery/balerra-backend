@@ -789,6 +789,141 @@ export class DeliveryService {
   }
 
   /**
+   * Helper to normalize any status format (human-readable, kebab-case, or enum)
+   */
+  static normalizeStatusToEnum(status: string): DeliveryStatus {
+    const s = String(status).toUpperCase().trim().replace(/[\s-]+/g, '_');
+    const valid: Record<string, DeliveryStatus> = {
+      PENDING: 'PENDING',
+      ASSIGNED: 'ASSIGNED',
+      ACCEPTED: 'ACCEPTED',
+      ARRIVED_AT_PICKUP: 'ARRIVED_AT_PICKUP',
+      ARRIVED: 'ARRIVED_AT_PICKUP',
+      PICKED_UP: 'PICKED_UP',
+      ON_THE_WAY: 'ON_THE_WAY',
+      DELIVERED: 'DELIVERED',
+      COMPLETED: 'COMPLETED',
+      CANCELLED: 'CANCELLED',
+      CANCELED: 'CANCELLED',
+    };
+    if (valid[s]) return valid[s];
+    throw new Error(`Invalid status: ${status}. Allowed statuses are: Pending, Assigned, Accepted, Picked Up, On the Way, Delivered, Completed, Cancelled.`);
+  }
+
+  /**
+   * Admin / Customer Support Updates Delivery Status (Direct Override)
+   * Essential when customer cannot give OTP/QR code or support resolves in-person delivery issues.
+   */
+  static async adminUpdateDeliveryStatus(
+    deliveryId: string,
+    rawStatus: string,
+    adminId: string,
+    notes?: string
+  ) {
+    const nextStatus = this.normalizeStatusToEnum(rawStatus);
+
+    const delivery = await prisma.delivery.findFirst({
+      where: {
+        OR: [
+          { id: deliveryId },
+          { trackingCode: deliveryId },
+          { trackingCode: `#${deliveryId}` },
+        ],
+      },
+      include: { customer: true, rider: true, otp: true, order: true },
+    });
+
+    if (!delivery) throw new Error('Delivery not found.');
+
+    // If changing to COMPLETED, ensure OTP is marked as verified
+    if (nextStatus === 'COMPLETED') {
+      await prisma.oTP.updateMany({
+        where: { deliveryId: delivery.id },
+        data: { isVerified: true },
+      });
+    }
+
+    // Update the delivery record
+    const updated = await prisma.delivery.update({
+      where: { id: delivery.id },
+      data: {
+        status: nextStatus,
+        statusLogs: {
+          create: {
+            status: nextStatus,
+            updatedBy: adminId,
+            notes: notes || `Status updated to ${nextStatus} by Admin/Support override.`,
+          },
+        },
+      },
+      include: {
+        customer: true,
+        rider: true,
+        otp: { select: { otpCode: true, isVerified: true } },
+        order: true,
+      },
+    });
+
+    // If linked to an order, keep order status in sync
+    if (delivery.order) {
+      const orderStatusMap: Partial<Record<DeliveryStatus, any>> = {
+        PENDING: 'PENDING',
+        ASSIGNED: 'CONFIRMED',
+        ACCEPTED: 'CONFIRMED',
+        ARRIVED_AT_PICKUP: 'PREPARING',
+        PICKED_UP: 'ON_THE_WAY',
+        ON_THE_WAY: 'ON_THE_WAY',
+        DELIVERED: 'DELIVERED',
+        COMPLETED: 'COMPLETED',
+        CANCELLED: 'CANCELLED',
+      };
+      const matchingOrderStatus = orderStatusMap[nextStatus];
+      if (matchingOrderStatus) {
+        await prisma.order.updateMany({
+          where: { deliveryId: delivery.id },
+          data: { status: matchingOrderStatus },
+        });
+      }
+    }
+
+    // Notify Customer
+    NotificationService.sendNotification({
+      role: Roles.CUSTOMER,
+      recipientId: delivery.customerId,
+      title: 'Delivery Status Updated',
+      message: `Your delivery (${delivery.trackingCode}) status has been updated to ${nextStatus} by Bale Support.`,
+      metadata: { deliveryId: delivery.id, trackingCode: delivery.trackingCode, status: nextStatus },
+    }).catch(() => {});
+
+    // Notify Rider (if assigned)
+    if (delivery.riderId) {
+      NotificationService.sendNotification({
+        role: Roles.RIDER,
+        recipientId: delivery.riderId,
+        title: 'Delivery Status Updated',
+        message: `Delivery ${delivery.trackingCode} status has been updated to ${nextStatus} by Bale Support.`,
+        metadata: { deliveryId: delivery.id, trackingCode: delivery.trackingCode, status: nextStatus },
+      }).catch(() => {});
+    }
+
+    // Broadcast through WebSockets to all rooms
+    broadcastDeliveryStatus({
+      deliveryId: updated.id,
+      status: updated.status,
+      updatedAt: updated.updatedAt.toISOString(),
+      rider: updated.rider ? { id: updated.rider.id, fullName: updated.rider.fullName } : (updated.riderId ? { id: updated.riderId } : undefined),
+      metadata: {
+        trackingCode: updated.trackingCode,
+        customerId: updated.customerId,
+        riderId: updated.riderId,
+        updatedBy: 'ADMIN',
+      },
+    });
+
+    return updated;
+  }
+
+  /**
    * Get Deliveries list with filters & pagination
    * Includes Customer, Rider, OTP, StatusLogs, AND Order with Restaurant & Items
    */

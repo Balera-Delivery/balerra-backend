@@ -26,6 +26,7 @@ router.put('/location', validateRequest(updateRiderLocationSchema), RiderControl
 // Assigned Deliveries & Actions
 router.get('/assigned', RiderController.getAssignedDeliveries);
 router.get('/active', RiderController.getActiveDelivery);
+router.get('/deliveries/:id', RiderController.getDeliveryById);
 router.post('/deliveries/:id/accept', idempotencyMiddleware('rider_accept'), RiderController.acceptDelivery);
 router.post('/deliveries/:id/reject', RiderController.rejectDelivery);
 router.put('/deliveries/:id/status', validateRequest(updateDeliveryStatusSchema), RiderController.updateDeliveryStatus);

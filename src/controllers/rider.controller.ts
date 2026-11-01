@@ -36,6 +36,16 @@ export class RiderController {
     }
   }
 
+  static async getDeliveryById(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const deliveryId = String(req.params.id);
+      const delivery = await DeliveryService.getDeliveryById(deliveryId);
+      sendSuccess({ res, message: 'Delivery details retrieved.', data: delivery });
+    } catch (error: any) {
+      sendError({ res, statusCode: HttpStatus.NOT_FOUND, message: error.message });
+    }
+  }
+
   static async updateAvailability(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const riderId = req.user!.userId;

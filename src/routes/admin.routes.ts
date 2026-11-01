@@ -13,7 +13,7 @@ import {
   updateAccountStatusSchema,
   updateSystemSettingSchema,
 } from '../validations/admin.validation';
-import { assignRiderSchema, cancelDeliverySchema } from '../validations/delivery.validation';
+import { assignRiderSchema, cancelDeliverySchema, adminUpdateDeliveryStatusSchema } from '../validations/delivery.validation';
 import {
   createRestaurantSchema,
   updateRestaurantSchema,
@@ -72,6 +72,8 @@ router.put('/assign-rider', validateRequest(assignRiderSchema), (req, res, next)
 });
 router.post('/deliveries/:id/cancel', validateRequest(cancelDeliverySchema), AdminController.cancelDelivery);
 router.patch('/deliveries/:id/payment-status', AdminController.updatePaymentStatus);
+router.patch('/deliveries/:id/status', validateRequest(adminUpdateDeliveryStatusSchema), AdminController.updateDeliveryStatus);
+router.put('/deliveries/:id/status', validateRequest(adminUpdateDeliveryStatusSchema), AdminController.updateDeliveryStatus);
 
 // Hotels & Restaurants Management
 router.get('/restaurants', RestaurantController.getRestaurants);
