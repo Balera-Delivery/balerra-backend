@@ -274,6 +274,24 @@ export class AuthService {
     vehicleInfo?: string;
     fcmToken?: string;
   }) {
+    // A rider deleted by the admin still holds its phone/email (unique). Release them so the
+    // same person can register again; otherwise the insert fails with a unique-constraint error.
+    const phoneVariants = getPhoneVariations(data.phoneNumber);
+    const email = data.email?.trim() || undefined;
+    const deletedHolders = await prisma.rider.findMany({
+      where: {
+        isDeleted: true,
+        OR: [{ phoneNumber: { in: phoneVariants } }, ...(email ? [{ email }] : [])],
+      },
+      select: { id: true },
+    });
+    for (const old of deletedHolders) {
+      await prisma.rider.update({
+        where: { id: old.id },
+        data: { phoneNumber: `deleted_${old.id}`, email: null, fcmToken: null },
+      });
+    }
+
     if (data.email && data.email.trim() !== '') {
       const existingEmail = await prisma.rider.findUnique({
         where: { email: data.email.trim() },
