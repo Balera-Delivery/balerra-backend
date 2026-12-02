@@ -149,7 +149,7 @@ export class RestaurantService {
         openingHours: data.openingHours || '07:00 AM - 10:00 PM',
         isPartner: data.isPartner !== undefined ? data.isPartner : true,
         banner: data.banner || '/balera_partner_cover.svg',
-        avatar: data.avatar || 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=200&auto=format&fit=crop&q=80',
+        avatar: data.avatar || (data.banner && !data.banner.endsWith('.svg') ? data.banner : null),
       },
       include: {
         foods: true,
@@ -165,12 +165,22 @@ export class RestaurantService {
   static async updateRestaurant(idOrCode: string, data: any) {
     const existing = await this.getRestaurantById(idOrCode);
 
+    const updateData: any = {
+      ...data,
+      updatedAt: new Date(),
+    };
+
+    // Keep banner and avatar synchronized so that mobile apps (using displayImage)
+    // and admin dashboard views reflect any updated partner image.
+    if (data.banner && (!data.avatar || data.avatar === existing.avatar)) {
+      updateData.avatar = data.banner;
+    } else if (data.avatar && (!data.banner || data.banner === existing.banner)) {
+      updateData.banner = data.avatar;
+    }
+
     const updated = await prisma.restaurant.update({
       where: { id: existing.id },
-      data: {
-        ...data,
-        updatedAt: new Date(),
-      },
+      data: updateData,
       include: {
         foods: true,
       },

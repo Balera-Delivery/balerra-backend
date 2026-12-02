@@ -131,10 +131,23 @@ export const getIO = (): Server | null => io;
  */
 export const broadcastDeliveryStatus = (payload: DeliveryStatusPayload): void => {
   if (!io) return;
-  // Notify customer tracking room
+  // 1. Notify specific delivery tracking room (customer & rider tracking)
   io.to(`room:delivery:${payload.deliveryId}`).emit('delivery:status:changed', payload);
-  // Notify admin dashboard
+  // 2. Notify admin dashboard
+  // (Never io.emit() to everyone: the payload has customer/rider IDs and tracking codes.)
   io.to('room:admin').emit('admin:delivery:update', payload);
+
+  // 3. Notify rider personal room if riderId is present
+  const riderId = payload.rider?.id || payload.metadata?.riderId;
+  if (riderId) {
+    io.to(`room:rider:${riderId}`).emit('rider:delivery:update', payload);
+  }
+
+  // 4. Notify customer personal room if customerId is present
+  const customerId = payload.metadata?.customerId;
+  if (customerId) {
+    io.to(`room:customer:${customerId}`).emit('customer:delivery:update', payload);
+  }
 };
 
 /**

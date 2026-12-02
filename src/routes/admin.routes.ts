@@ -77,6 +77,7 @@ router.put('/assign-rider', validateRequest(assignRiderSchema), (req, res, next)
 router.post('/deliveries/:id/cancel', validateRequest(cancelDeliverySchema), AdminController.cancelDelivery);
 router.patch('/deliveries/:id/payment-status', AdminController.updatePaymentStatus);
 router.patch('/deliveries/:id/status', AdminController.overrideDeliveryStatus);
+router.put('/deliveries/:id/status', AdminController.overrideDeliveryStatus);
 
 // Hotels & Restaurants Management
 router.get('/restaurants', RestaurantController.getRestaurants);
